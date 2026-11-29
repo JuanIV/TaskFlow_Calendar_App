@@ -30,6 +30,8 @@ import com.example.taskflow.domain.childrenOfNode
 import com.example.taskflow.domain.findPullCandidate
 import com.example.taskflow.domain.logicalDateNow
 import com.example.taskflow.domain.moveTargetsFor
+import com.example.taskflow.domain.OverdueItem
+import com.example.taskflow.domain.overdueProjectGroups
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -125,6 +127,24 @@ class ProjectDetailViewModel @Inject constructor(
     val collapsedGrid: StateFlow<Set<Long>> = _collapsedGrid.asStateFlow()
 
     fun isAdvanced(): Boolean = effectiveProjectKind(project.value?.kind) == ProjectKind.ADVANCED
+
+    // Tareas atrasadas de este proyecto
+    val overdue: StateFlow<List<OverdueItem>> = combine(
+        project,
+        repository.observeProjectTasks(projectId),
+        _today
+    ) { p, tasks, today ->
+        if (p == null || today == 0L) emptyList()
+        else overdueProjectGroups(tasks, listOf(p), today).firstOrNull()?.items ?: emptyList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun overdueToToday(items: List<OverdueItem>) {
+        viewModelScope.launch { repository.moveOverdueToToday(items.map { it.taskId }, _today.value) }
+    }
+
+    fun replanOverdue() {
+        viewModelScope.launch { repository.replanOverdue(projectId, _today.value) }
+    }
 
     fun toggleWeekView() {
         _weekView.value = !_weekView.value

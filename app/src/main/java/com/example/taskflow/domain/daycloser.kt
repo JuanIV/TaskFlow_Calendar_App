@@ -88,6 +88,17 @@ class DayCloser @Inject constructor(
         }
     }
 
+    // Recalcula el registro de un dia ya cerrado (por ejemplo al marcar como hecha una tarea atrasada).
+    // Solo dias cerrados y de hace 14 dias o menos.
+    suspend fun recomputeDay(day: Long, today: Long) {
+        val lastClosed = settingsRepo.getLastClosedDaySync()
+        if (day > lastClosed || day < today - 14) return
+        val routines = routineDao.getAllRoutinesSync()
+        database.withTransaction {
+            closeDay(day, routines)
+        }
+    }
+
     private suspend fun closeDay(day: Long, routines: List<RoutineEntity>) {
         val completedIds = routineDao.getAllCompletionsOnDateSync(day).map { it.routineTaskId }.toSet()
         val monthStart = LocalDate.ofEpochDay(day).withDayOfMonth(1).toEpochDay()

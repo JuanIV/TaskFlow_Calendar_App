@@ -70,7 +70,7 @@ class EventRepository @Inject constructor(
 
                 items.forEachIndexed { index, item ->
                     if (item.day in fromEpoch..toEpoch) {
-                        val stableId = -(project.id * 1000L + index + 1L)
+                        val stableId = -(4_000_000_000_000L + project.id * 1000L + index + 1L)
                         list.add(
                             EventOccurrence(
                                 eventId = stableId,

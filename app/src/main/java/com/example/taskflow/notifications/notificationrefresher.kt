@@ -425,6 +425,11 @@ class NotificationRefresher @Inject constructor(
             title = context.getString(R.string.s2_summary_morning_title)
             events.take(4).forEach { lines.add(eventLine(it)) }
             lines.add(context.getString(R.string.s2_summary_counts, pendingTasks.size, routinesToday.size))
+            val overdueProjectTasks = taskDao.getTasksUpToDateSync(today).count { t ->
+                val d = t.date
+                t.projectKey != null && d != null && d < today && !t.isCompleted
+            }
+            if (overdueProjectTasks > 0) lines.add(context.getString(R.string.pt_summary_overdue, overdueProjectTasks))
         } else {
             val streak = currentStreak(dayRecordsToStatuses(recordDao.getAllDayRecordsSync()), todayState.globalState(today))
             if (pendingTasks.isNotEmpty() || pendingRoutines.isNotEmpty()) {

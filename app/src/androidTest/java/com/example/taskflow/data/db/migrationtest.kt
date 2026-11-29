@@ -109,6 +109,14 @@ class MigrationTest {
     }
 
     @Test
+    fun migrate10To11() {
+        var db = helper.createDatabase(testDb, 10)
+        db.close()
+        db = helper.runMigrationsAndValidate(testDb, 11, true, AppDatabase.MIGRATION_10_11)
+        db.close()
+    }
+
+    @Test
     fun migrate9To10() {
         var db = helper.createDatabase(testDb, 9)
         db.execSQL(

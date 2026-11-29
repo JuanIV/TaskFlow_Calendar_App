@@ -27,7 +27,7 @@ import com.example.taskflow.data.entities.*
         ProjectEntity::class, ProjectNodeEntity::class, ProjectExcludedDayEntity::class,
         ProjectDependencyEntity::class, ProjectDailyLogEntity::class, ProjectCellAssignmentEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -294,6 +294,12 @@ abstract class AppDatabase : RoomDatabase() {
                     )
                 """.trimIndent())
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_project_cell_assignments_epochDay` ON `project_cell_assignments` (`epochDay`)")
+            }
+        }
+
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `routines` ADD COLUMN `showAsTask` INTEGER NOT NULL DEFAULT 0")
             }
         }
 

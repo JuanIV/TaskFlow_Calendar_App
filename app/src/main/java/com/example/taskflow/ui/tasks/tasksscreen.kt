@@ -33,6 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.taskflow.R
 import com.example.taskflow.domain.isProjectDateLocked
+import com.example.taskflow.domain.OverdueGroup
+import com.example.taskflow.domain.OverdueItem
+import com.example.taskflow.domain.RoutineTaskItem
 import com.example.taskflow.data.entities.TaskEntity
 import com.example.taskflow.domain.formatMinute
 import com.example.taskflow.ui.components.CustomDatePickerDialog
@@ -55,6 +58,12 @@ fun TasksScreen(
     val allTasks by viewModel.allActiveTasks.collectAsState()
     val todayEpoch by viewModel.todayEpoch.collectAsState()
     val sortMode by viewModel.sortMode.collectAsState()
+    val overdueGroups by viewModel.overdueProjects.collectAsState()
+    val routineItems by viewModel.routineItems.collectAsState()
+    val todayRoutines = routineItems.filter { it.day == todayEpoch }
+    val futureRoutines = routineItems.filter { it.day > todayEpoch }
+    val overdueIds = overdueGroups.flatMap { g -> g.items.map { it.taskId } }.toSet()
+    var replanGroup by remember { mutableStateOf<OverdueGroup?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -75,7 +84,7 @@ fun TasksScreen(
     fun ordered(list: List<TaskEntity>): List<TaskEntity> =
         if (sortMode == "PRIORITY") list.sortedByDescending { it.priority } else list
 
-    val overdue = ordered(topLevel.filter { val d = it.date; d != null && d < todayEpoch && !it.isCompleted })
+    val overdue = ordered(topLevel.filter { val d = it.date; d != null && d < todayEpoch && !it.isCompleted && it.id !in overdueIds })
     val todayList = ordered(topLevel.filter { it.date == todayEpoch }).sortedBy { it.isCompleted }
     val futureList = ordered(topLevel.filter { val d = it.date; d != null && d > todayEpoch })
     val looseAll = topLevel.filter { it.date == null }
@@ -180,7 +189,7 @@ fun TasksScreen(
             }
         }
     ) { innerPadding ->
-        if (topLevel.isEmpty()) {
+        if (topLevel.isEmpty() && routineItems.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.s2_no_tasks), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -189,13 +198,26 @@ fun TasksScreen(
                 state = lazyListState,
                 modifier = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp)
             ) {
+                if (overdueGroups.isNotEmpty()) {
+                    item(key = "overdue_projects") {
+                        OverdueProjectsCard(
+                            groups = overdueGroups,
+                            onToday = { viewModel.overdueToToday(it) },
+                            onDone = { viewModel.completeOverdue(it) },
+                            onReplan = { replanGroup = it }
+                        )
+                    }
+                }
                 if (overdue.isNotEmpty()) {
                     item(key = "hdr_overdue") { SectionHeader(stringResource(R.string.s2_sec_overdue), MaterialTheme.colorScheme.error) }
                     items(overdue, key = { "o${it.id}" }) { task -> card(task, false, null) }
                 }
-                if (todayList.isNotEmpty()) {
+                if (todayList.isNotEmpty() || todayRoutines.isNotEmpty()) {
                     item(key = "hdr_today") { SectionHeader(stringResource(R.string.s2_sec_today), MaterialTheme.colorScheme.primary) }
                     items(todayList, key = { "t${it.id}" }) { task -> card(task, false, null) }
+                    items(todayRoutines, key = { "rt${it.routineId}_${it.day}" }) { item ->
+                        RoutineTaskRow(item, true) { viewModel.toggleRoutineTask(item) }
+                    }
                 }
                 item(key = "hdr_loose") { SectionHeader(stringResource(R.string.s2_sec_loose), MaterialTheme.colorScheme.primary) }
                 items(loosePending, key = { it.id }) { task ->
@@ -226,9 +248,12 @@ fun TasksScreen(
                         items(looseCompleted, key = { "c${it.id}" }) { task -> card(task, false, null) }
                     }
                 }
-                if (futureList.isNotEmpty()) {
+                if (futureList.isNotEmpty() || futureRoutines.isNotEmpty()) {
                     item(key = "hdr_future") { SectionHeader(stringResource(R.string.s2_sec_future), MaterialTheme.colorScheme.primary) }
                     items(futureList, key = { "f${it.id}" }) { task -> card(task, false, null) }
+                    items(futureRoutines, key = { "rt${it.routineId}_${it.day}" }) { item ->
+                        RoutineTaskRow(item, false) { }
+                    }
                 }
                 item(key = "spacer_end") { Spacer(modifier = Modifier.height(88.dp)) }
             }
@@ -259,6 +284,22 @@ fun TasksScreen(
             dismissButton = {
                 TextButton(onClick = { viewModel.toggleTaskCompletion(task); parentPrompt = null }) { Text(stringResource(R.string.s2_only_this)) }
             }
+        )
+    }
+
+    replanGroup?.let { group ->
+        AlertDialog(
+            onDismissRequest = { replanGroup = null },
+            title = { Text(stringResource(R.string.pt_overdue_replan)) },
+            text = {
+                Text(stringResource(if (group.advanced) R.string.pt_overdue_replan_adv_msg else R.string.pt_overdue_replan_simple_msg))
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.replanOverdue(group); replanGroup = null }) {
+                    Text(stringResource(R.string.pt_overdue_confirm))
+                }
+            },
+            dismissButton = { TextButton(onClick = { replanGroup = null }) { Text(stringResource(R.string.cancel)) } }
         )
     }
 
@@ -305,6 +346,74 @@ fun TasksScreen(
                 pickDateTask = null
             }
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OverdueProjectsCard(
+    groups: List<OverdueGroup>,
+    onToday: (List<OverdueItem>) -> Unit,
+    onDone: (List<OverdueItem>) -> Unit,
+    onReplan: (OverdueGroup) -> Unit
+) {
+    val total = groups.sumOf { it.items.size }
+    val dateFormat = remember { DateTimeFormatter.ofPattern("dd/MM") }
+    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                stringResource(R.string.pt_overdue_title, total),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.error
+            )
+            groups.forEach { group ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(group.projectName, style = MaterialTheme.typography.titleSmall)
+                group.items.forEach { item ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.title, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                LocalDate.ofEpochDay(item.day).format(dateFormat),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = { onToday(listOf(item)) }) { Text(stringResource(R.string.pt_overdue_to_today)) }
+                        TextButton(onClick = { onDone(listOf(item)) }) { Text(stringResource(R.string.pt_overdue_done)) }
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { onToday(group.items) }) { Text(stringResource(R.string.pt_overdue_all_today)) }
+                    TextButton(onClick = { onDone(group.items) }) { Text(stringResource(R.string.pt_overdue_all_done)) }
+                    TextButton(onClick = { onReplan(group) }) { Text(stringResource(R.string.pt_overdue_replan)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoutineTaskRow(item: RoutineTaskItem, isToday: Boolean, onToggle: () -> Unit) {
+    val dateFormat = remember { DateTimeFormatter.ofPattern("dd/MM") }
+    val datePart = if (isToday) "" else LocalDate.ofEpochDay(item.day).format(dateFormat) + " "
+    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = item.done, onCheckedChange = { onToggle() }, enabled = isToday)
+            Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+                Text(
+                    stringResource(R.string.rt_task_prefix, item.name),
+                    style = MaterialTheme.typography.bodyLarge,
+                    textDecoration = if (item.done) TextDecoration.LineThrough else TextDecoration.None
+                )
+                Text(
+                    datePart + formatMinute(item.minute),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
     }
 }
 

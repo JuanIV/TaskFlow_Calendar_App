@@ -75,7 +75,7 @@ private fun filterLabelRes(filter: ListFilter): Int = when (filter) {
     ListFilter.LATE -> R.string.p1c_filter_late
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProjectDetailScreen(
     onBack: () -> Unit,
@@ -90,6 +90,7 @@ fun ProjectDetailScreen(
     val pullCandidate by viewModel.pullCandidate.collectAsState()
     val dependencies by viewModel.dependencies.collectAsState()
     val deviation by viewModel.deviation.collectAsState()
+    val overdue by viewModel.overdue.collectAsState()
     val gridRows by viewModel.gridRows.collectAsState()
     val gridDays by viewModel.gridDays.collectAsState()
     val weekView by viewModel.weekView.collectAsState()
@@ -116,6 +117,7 @@ fun ProjectDetailScreen(
     var shareGridRequested by remember { mutableStateOf(false) }
     var treeMode by rememberSaveable { mutableStateOf(false) }
     var addChildConfirm by remember { mutableStateOf<Long?>(null) }
+    var showReplan by remember { mutableStateOf(false) }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     val fullscreenActive = fullscreen && advanced
     DisposableEffect(fullscreenActive) {
@@ -263,6 +265,20 @@ fun ProjectDetailScreen(
                         }
                     )
                     Text(stringResource(R.string.p1c_remaining, formatHours(currentPlan.remainingMinutes)))
+                    if (overdue.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.pt_overdue_title, overdue.size),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Row {
+                            TextButton(onClick = { viewModel.overdueToToday(overdue) }) {
+                                Text(stringResource(R.string.pt_overdue_all_today))
+                            }
+                            TextButton(onClick = { showReplan = true }) {
+                                Text(stringResource(R.string.pt_overdue_replan))
+                            }
+                        }
+                    }
                     val dev = deviation
                     if (dev != null && dev.sampleCount > 0) {
                         Text(
@@ -290,9 +306,12 @@ fun ProjectDetailScreen(
 
             if (advanced) {
                 val days = gridDays
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     FilterChip(
                         selected = weekView,
@@ -353,6 +372,7 @@ fun ProjectDetailScreen(
                         firstDay = firstDayOfWeek,
                         onToggleCollapse = { viewModel.toggleCollapsedGrid(it) },
                         weekOrigin = currentProject.startDate,
+                        deadline = currentProject.deadlineDate,
                         onExtendForward = { viewModel.extendGridForward() },
                         onExtendBackward = { viewModel.extendGridBackward() },
                         editMode = editMode,
@@ -394,7 +414,7 @@ fun ProjectDetailScreen(
                     }
                 }
             } else {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -535,6 +555,22 @@ fun ProjectDetailScreen(
             dismissButton = {
                 TextButton(onClick = { addChildConfirm = null }) { Text(stringResource(R.string.p1c_cancel)) }
             }
+        )
+    }
+
+    if (showReplan) {
+        AlertDialog(
+            onDismissRequest = { showReplan = false },
+            title = { Text(stringResource(R.string.pt_overdue_replan)) },
+            text = {
+                Text(stringResource(if (advanced) R.string.pt_overdue_replan_adv_msg else R.string.pt_overdue_replan_simple_msg))
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.replanOverdue(); showReplan = false }) {
+                    Text(stringResource(R.string.pt_overdue_confirm))
+                }
+            },
+            dismissButton = { TextButton(onClick = { showReplan = false }) { Text(stringResource(R.string.p1c_cancel)) } }
         )
     }
 

@@ -60,7 +60,8 @@ fun retainedMinutesByNode(existing: List<TaskEntity>, today: Long): Map<Long, In
     for (t in existing) {
         val node = t.projectNodeId ?: continue
         val d = t.date ?: continue
-        if (t.isCompleted || t.deletedAt != null || d >= today) continue
+        val forced = (t.projectKey ?: "").endsWith("!")
+        if (t.isCompleted || t.deletedAt != null || (d >= today && !forced)) continue
         out[node] = (out[node] ?: 0) + (t.estimatedMinutes ?: 0)
     }
     return out
@@ -78,7 +79,7 @@ fun frozenMinutesByNode(existing: List<TaskEntity>, today: Long): Map<Long, Int>
         val node = t.projectNodeId ?: continue
         val d = t.date ?: continue
         if (!t.isCompleted || t.deletedAt != null || d < today) continue
-        if (!isProjectPartKey(key) || key.endsWith("~")) continue
+        if (!isProjectPartKey(key) || key.endsWith("~") || key.endsWith("!")) continue
         out[node] = (out[node] ?: 0) + (t.estimatedMinutes ?: 0)
     }
     return out
@@ -92,7 +93,7 @@ fun priorPartsByNode(existing: List<TaskEntity>, today: Long): Map<Long, Int> {
         val node = t.projectNodeId ?: continue
         if (t.deletedAt != null || !isProjectPartKey(key)) continue
         val d = t.date ?: continue
-        if (d < today || key.endsWith("~")) out[node] = (out[node] ?: 0) + 1
+        if (d < today || key.endsWith("~") || key.endsWith("!")) out[node] = (out[node] ?: 0) + 1
     }
     return out
 }
@@ -397,6 +398,8 @@ fun reconcileProjectTasks(
             toDelete.add(e.id)
             continue
         }
+        // Tarea atrasada movida a hoy a mano (clave acabada en "!"): se conserva mientras su objetivo siga abierto
+        if (key.endsWith("!") && date != null && date >= today) continue
         if (date == null || date >= today) {
             toDelete.add(e.id)
             continue

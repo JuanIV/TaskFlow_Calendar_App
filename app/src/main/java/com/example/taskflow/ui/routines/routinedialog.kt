@@ -87,6 +87,7 @@ fun RoutineDialog(
     var graceDays by remember { mutableStateOf(routineToEdit?.graceDaysPerMonth ?: 0) }
     var icon by remember { mutableStateOf(routineToEdit?.icon) }
     var sequential by remember { mutableStateOf(routineToEdit?.sequentialMode ?: false) }
+    var showAsTask by remember { mutableStateOf(routineToEdit?.showAsTask ?: false) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     var showAnchorPicker by remember { mutableStateOf(false) }
@@ -133,7 +134,8 @@ fun RoutineDialog(
                     endDate = ed,
                     graceDaysPerMonth = graceDays,
                     icon = icon,
-                    sequentialMode = sequential
+                    sequentialMode = sequential,
+                    showAsTask = showAsTask
                 ) ?: RoutineEntity(
                     name = name.trim(),
                     colorArgb = colorArgb,
@@ -150,7 +152,8 @@ fun RoutineDialog(
                     endDate = ed,
                     graceDaysPerMonth = graceDays,
                     icon = icon,
-                    sequentialMode = sequential
+                    sequentialMode = sequential,
+                    showAsTask = showAsTask
                 )
                 onSave(entity)
             }
@@ -284,6 +287,16 @@ fun RoutineDialog(
                     }
                     Text(
                         stringResource(R.string.s3_routine_sequential_help),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.rt_show_as_task), modifier = Modifier.weight(1f))
+                        Switch(checked = showAsTask, onCheckedChange = { showAsTask = it })
+                    }
+                    Text(
+                        stringResource(R.string.rt_show_as_task_help),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

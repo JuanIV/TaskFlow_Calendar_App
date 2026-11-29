@@ -105,7 +105,8 @@ fun ProjectGridView(
     onSiblingMove: (Long, Int) -> Unit = { _, _ -> },
     weekOrigin: Long = 0L,
     onExtendForward: () -> Unit = {},
-    onExtendBackward: () -> Unit = {}
+    onExtendBackward: () -> Unit = {},
+    deadline: Long? = null
 ) {
     if (rows.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -189,6 +190,7 @@ fun ProjectGridView(
                 dayStarts = dayStarts,
                 isWeekStart = isWeekStart,
                 originWeekStart = originWeekStart,
+                deadline = deadline,
                 today = today,
                 colPx = colPx,
                 columns = columns,
@@ -333,6 +335,7 @@ private fun GridHeaderCanvas(
     dayStarts: LongArray,
     isWeekStart: BooleanArray,
     originWeekStart: Long,
+    deadline: Long?,
     today: Long,
     colPx: Float,
     columns: Int,
@@ -349,6 +352,9 @@ private fun GridHeaderCanvas(
     val dayStyle = remember(muted) { TextStyle(fontSize = 10.sp, color = muted) }
     val todayStyle = remember(primary) { TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = primary) }
     val dateFmt = remember { DateTimeFormatter.ofPattern("d MMM", Locale("es", "ES")) }
+    val deadlineStyle = remember { TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+    val deadlineStrong = Color(0xFFD32F2F)
+    val deadlineSoft = Color(0xFFD32F2F).copy(alpha = 0.18f)
 
     Canvas(modifier = modifier.clipToBounds()) {
         val off = offset()
@@ -366,8 +372,16 @@ private fun GridHeaderCanvas(
                         measurer, resources.getString(R.string.pt_grid_week_short, n), weekLabelStyle,
                         x, x + colPx, 0f, half
                     )
+                    val weekHasDeadline = deadline != null && weekStarts[i] <= deadline && deadline < weekStarts[i] + 7
+                    val weekAfterDeadline = deadline != null && weekStarts[i] > deadline
+                    if (weekHasDeadline) {
+                        drawRect(deadlineStrong, Offset(x, half), Size(colPx, h - half))
+                    } else if (weekAfterDeadline) {
+                        drawRect(deadlineSoft, Offset(x, half), Size(colPx, h - half))
+                    }
                     drawCentered(
-                        measurer, LocalDate.ofEpochDay(weekStarts[i]).format(dateFmt), dayStyle,
+                        measurer, LocalDate.ofEpochDay(weekStarts[i]).format(dateFmt),
+                        if (weekHasDeadline) deadlineStyle else dayStyle,
                         x, x + colPx, half, h
                     )
                     drawLine(strongColor, Offset(x, 0f), Offset(x, h), 3f)
@@ -392,10 +406,15 @@ private fun GridHeaderCanvas(
                 for (j in first..last) {
                     val x = j * colPx - off
                     val day = days.dayAt(j)
+                    if (deadline != null && day == deadline) {
+                        drawRect(deadlineStrong, Offset(x, half), Size(colPx, h - half))
+                    } else if (deadline != null && day > deadline) {
+                        drawRect(deadlineSoft, Offset(x, half), Size(colPx, h - half))
+                    }
                     drawCentered(
                         measurer,
                         LocalDate.ofEpochDay(day).dayOfMonth.toString(),
-                        if (day == today) todayStyle else dayStyle,
+                        if (deadline != null && day == deadline) deadlineStyle else if (day == today) todayStyle else dayStyle,
                         x, x + colPx, half, h
                     )
                     if (isWeekStart[j]) {

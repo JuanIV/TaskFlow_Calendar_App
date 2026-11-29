@@ -13,6 +13,7 @@ import com.example.taskflow.data.entities.ProjectCellAssignmentEntity
 import com.example.taskflow.data.entities.TaskEntity
 import com.example.taskflow.domain.isProjectPartKey
 import com.example.taskflow.domain.isProjectCellKey
+import com.example.taskflow.domain.pushCells
 import com.example.taskflow.domain.ProjectKind
 import com.example.taskflow.domain.isValidProjectKind
 import com.example.taskflow.domain.effectiveProjectKind
@@ -534,6 +535,68 @@ class ProjectRepository @Inject constructor(
         } else if (node.completed) {
             setNodeCompleted(nodeId, false, null, nowMs, false)
         }
+    }
+
+    // Pasa a hoy tareas atrasadas de proyectos con seguimiento dinamico.
+    // Simples: la tarea cambia de fecha y su clave termina en "!" (sus minutos siguen descontados del plan).
+    // Avanzados: la celda del dia pasado se mueve a hoy.
+    suspend fun moveOverdueToToday(taskIds: List<Long>, today: Long) {
+        val taskDao = database.taskDao()
+        val cellDao = database.projectCellDao()
+        val projects = HashSet<Long>()
+        for (id in taskIds) {
+            val t = taskDao.getTaskById(id) ?: continue
+            val key = t.projectKey ?: continue
+            val pid = t.projectId ?: continue
+            val node = t.projectNodeId ?: continue
+            val day = t.date ?: continue
+            if (t.isCompleted || day >= today) continue
+            if (isProjectCellKey(key)) {
+                taskDao.deleteTasksByIds(listOf(id))
+                cellDao.deleteCell(node, day)
+                cellDao.insertAll(listOf(ProjectCellAssignmentEntity(node, today)))
+            } else if (isProjectPartKey(key)) {
+                val newKey = key.trimEnd('~', '!') + "!"
+                if (newKey != key && taskDao.getProjectTasksSync(pid).any { it.projectKey == newKey }) continue
+                taskDao.updateTask(t.copy(date = today, projectKey = newKey, originalDate = t.originalDate ?: day))
+            } else {
+                continue
+            }
+            projects.add(pid)
+        }
+        for (pid in projects) taskSync.syncProject(pid)
+    }
+
+    // Replanifica las tareas atrasadas de un proyecto con seguimiento dinamico.
+    // Simples: se borran las atrasadas y el planificador reparte esos minutos desde hoy.
+    // Avanzados: se empujan las celdas (ver pushCells).
+    suspend fun replanOverdue(projectId: Long, today: Long) {
+        val project = projectDao.getProjectById(projectId) ?: return
+        val taskDao = database.taskDao()
+        val overdue = taskDao.getProjectTasksSync(projectId).filter { t ->
+            val d = t.date
+            t.projectKey != null && t.projectNodeId != null && d != null && d < today &&
+                !t.isCompleted && t.deletedAt == null
+        }
+        if (overdue.isEmpty()) return
+        if (effectiveProjectKind(project.kind) == ProjectKind.ADVANCED) {
+            val cellDao = database.projectCellDao()
+            val cellTasks = overdue.filter { isProjectCellKey(it.projectKey ?: "") }
+            if (cellTasks.isEmpty()) return
+            val overdueCells = cellTasks.map { Pair(it.projectNodeId ?: 0L, it.date ?: 0L) }.toSet()
+            val cells = cellDao.getForProject(projectId).map { Pair(it.nodeId, it.epochDay) }.toSet()
+            val result = pushCells(cells, overdueCells, today)
+            database.withTransaction {
+                taskDao.deleteTasksByIds(cellTasks.map { it.id })
+                cellDao.deleteForProject(projectId)
+                cellDao.insertAll(result.map { ProjectCellAssignmentEntity(it.first, it.second) })
+            }
+        } else {
+            val ids = overdue.filter { isProjectPartKey(it.projectKey ?: "") }.map { it.id }
+            if (ids.isEmpty()) return
+            taskDao.deleteTasksByIds(ids)
+        }
+        taskSync.syncProject(projectId)
     }
 
     // Adelantar a hoy (RF-19)
