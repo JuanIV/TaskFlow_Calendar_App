@@ -25,6 +25,7 @@ import com.example.taskflow.data.entities.TaskEntity
 import com.example.taskflow.domain.expandEvents
 import com.example.taskflow.domain.formatMinute
 import com.example.taskflow.domain.isVisibleIn
+import com.example.taskflow.domain.logicalDateNow
 import com.example.taskflow.ui.calendar.groupByDay
 
 data class HeaderButton(val iconRes: Int, val action: Action)
@@ -61,7 +62,10 @@ data class DayItem(
     val completed: Boolean,
     val taskId: Long,
     val route: String,
-    val timeText: String
+    val timeText: String,
+    // != 0 = fila de una rutina visible como tarea
+    val routineId: Long = 0L,
+    val routineToday: Boolean = false
 )
 
 // Eventos (primero) y tareas (despues) agrupados por dia. viewType = null no filtra eventos secundarios.
@@ -71,7 +75,8 @@ suspend fun loadDayItems(
     to: Long,
     showEvents: Boolean,
     showTasks: Boolean,
-    viewType: String?
+    viewType: String?,
+    showRoutines: Boolean = false
 ): Map<Long, List<DayItem>> {
     val entry = widgetEntryPoint(context)
     val allDayText = context.getString(R.string.s2_all_day)
@@ -92,6 +97,18 @@ suspend fun loadDayItems(
                     target.add(DayItem(e.title, e.colorArgb, false, false, 0L, "event_detail/" + e.eventId + "/" + e.originalDate, time))
                 }
             }
+        }
+    }
+
+    if (showRoutines) {
+        val todayForRoutines = logicalDateNow(entry.settingsRepo().getDayStartHourSync())
+        for (r in entry.routineTaskService().itemsBetween(from, to)) {
+            result.getOrPut(r.day) { mutableListOf() }.add(
+                DayItem(
+                    r.name, 0, false, r.done, 0L, "routine_detail/" + r.routineId, formatMinute(r.minute),
+                    r.routineId, r.day == todayForRoutines
+                )
+            )
         }
     }
 

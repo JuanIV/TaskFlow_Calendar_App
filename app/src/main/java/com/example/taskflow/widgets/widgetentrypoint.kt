@@ -10,6 +10,7 @@ import com.example.taskflow.data.daos.FocusLogDao
 import com.example.taskflow.data.repositories.SettingsRepository
 import com.example.taskflow.domain.TaskCompletionHelper
 import com.example.taskflow.domain.TodayStateEvaluator
+import com.example.taskflow.domain.RoutineTaskService
 import com.example.taskflow.scheduling.SchedulingCoordinator
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -30,6 +31,7 @@ interface WidgetEntryPoint {
     fun coordinator(): SchedulingCoordinator
     fun completion(): TaskCompletionHelper
     fun widgetUpdater(): WidgetUpdater
+    fun routineTaskService(): RoutineTaskService
     fun projectRepository(): com.example.taskflow.data.repositories.ProjectRepository
 }
 

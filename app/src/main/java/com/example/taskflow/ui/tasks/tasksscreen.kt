@@ -53,7 +53,8 @@ fun TasksScreen(
     viewModel: TasksViewModel = hiltViewModel(),
     onOpenSearch: () -> Unit = {},
     onOpenFocus: (Long) -> Unit = {},
-    onOpenPlanner: () -> Unit = {}
+    onOpenPlanner: () -> Unit = {},
+    onOpenRoutine: (Long) -> Unit = {}
 ) {
     val allTasks by viewModel.allActiveTasks.collectAsState()
     val todayEpoch by viewModel.todayEpoch.collectAsState()
@@ -61,7 +62,6 @@ fun TasksScreen(
     val overdueGroups by viewModel.overdueProjects.collectAsState()
     val routineItems by viewModel.routineItems.collectAsState()
     val todayRoutines = routineItems.filter { it.day == todayEpoch }
-    val futureRoutines = routineItems.filter { it.day > todayEpoch }
     val overdueIds = overdueGroups.flatMap { g -> g.items.map { it.taskId } }.toSet()
     var replanGroup by remember { mutableStateOf<OverdueGroup?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -189,7 +189,7 @@ fun TasksScreen(
             }
         }
     ) { innerPadding ->
-        if (topLevel.isEmpty() && routineItems.isEmpty()) {
+        if (topLevel.isEmpty() && todayRoutines.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.s2_no_tasks), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -214,10 +214,10 @@ fun TasksScreen(
                 }
                 if (todayList.isNotEmpty() || todayRoutines.isNotEmpty()) {
                     item(key = "hdr_today") { SectionHeader(stringResource(R.string.s2_sec_today), MaterialTheme.colorScheme.primary) }
-                    items(todayList, key = { "t${it.id}" }) { task -> card(task, false, null) }
                     items(todayRoutines, key = { "rt${it.routineId}_${it.day}" }) { item ->
-                        RoutineTaskRow(item, true) { viewModel.toggleRoutineTask(item) }
+                        RoutineTaskRow(item, true, { onOpenRoutine(item.routineId) }) { viewModel.toggleRoutineTask(item) }
                     }
+                    items(todayList, key = { "t${it.id}" }) { task -> card(task, false, null) }
                 }
                 item(key = "hdr_loose") { SectionHeader(stringResource(R.string.s2_sec_loose), MaterialTheme.colorScheme.primary) }
                 items(loosePending, key = { it.id }) { task ->
@@ -248,12 +248,9 @@ fun TasksScreen(
                         items(looseCompleted, key = { "c${it.id}" }) { task -> card(task, false, null) }
                     }
                 }
-                if (futureList.isNotEmpty() || futureRoutines.isNotEmpty()) {
+                if (futureList.isNotEmpty()) {
                     item(key = "hdr_future") { SectionHeader(stringResource(R.string.s2_sec_future), MaterialTheme.colorScheme.primary) }
                     items(futureList, key = { "f${it.id}" }) { task -> card(task, false, null) }
-                    items(futureRoutines, key = { "rt${it.routineId}_${it.day}" }) { item ->
-                        RoutineTaskRow(item, false) { }
-                    }
                 }
                 item(key = "spacer_end") { Spacer(modifier = Modifier.height(88.dp)) }
             }
@@ -395,15 +392,15 @@ private fun OverdueProjectsCard(
 }
 
 @Composable
-private fun RoutineTaskRow(item: RoutineTaskItem, isToday: Boolean, onToggle: () -> Unit) {
+private fun RoutineTaskRow(item: RoutineTaskItem, isToday: Boolean, onClick: () -> Unit, onToggle: () -> Unit) {
     val dateFormat = remember { DateTimeFormatter.ofPattern("dd/MM") }
     val datePart = if (isToday) "" else LocalDate.ofEpochDay(item.day).format(dateFormat) + " "
-    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onClick() }) {
         Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = item.done, onCheckedChange = { onToggle() }, enabled = isToday)
             Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
                 Text(
-                    stringResource(R.string.rt_task_prefix, item.name),
+                    item.name,
                     style = MaterialTheme.typography.bodyLarge,
                     textDecoration = if (item.done) TextDecoration.LineThrough else TextDecoration.None
                 )

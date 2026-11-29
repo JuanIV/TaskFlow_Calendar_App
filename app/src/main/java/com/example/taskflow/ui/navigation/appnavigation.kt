@@ -101,7 +101,8 @@ fun AppNavigation(
                     },
                     onOpenDay = { epochDay -> navController.navigate("day/$epochDay") },
                     onOpenSettings = { navController.navigate("settings") },
-                    onOpenSearch = { navController.navigate("search") }
+                    onOpenSearch = { navController.navigate("search") },
+                    onOpenRoutine = { id -> navController.navigate("routine_detail/$id") }
                 )
             }
             composable(
@@ -111,7 +112,8 @@ fun AppNavigation(
                 DayScreen(
                     epochDay = backStackEntry.arguments?.getLong("epochDay") ?: 0L,
                     onBack = { navController.popBackStack() },
-                    onEventClick = { eventId, originalDate -> navController.navigate("event_detail/$eventId/$originalDate") }
+                    onEventClick = { eventId, originalDate -> navController.navigate("event_detail/$eventId/$originalDate") },
+                    onRoutineClick = { id -> navController.navigate("routine_detail/$id") }
                 )
             }
             composable("settings") {
@@ -180,7 +182,8 @@ fun AppNavigation(
                 TasksScreen(
                     onOpenSearch = { navController.navigate("search") },
                     onOpenFocus = { taskId -> navController.navigate("focus?taskId=" + taskId) },
-                    onOpenPlanner = { navController.navigate("planner") }
+                    onOpenPlanner = { navController.navigate("planner") },
+                    onOpenRoutine = { id -> navController.navigate("routine_detail/$id") }
                 )
             }
             composable(Screen.Projects.route) {

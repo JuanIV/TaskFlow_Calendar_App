@@ -17,6 +17,7 @@ object WidgetKeys {
     val TaskId = ActionParameters.Key<Long>("task_id")
     val Epoch = ActionParameters.Key<Long>("epoch")
     val Delta = ActionParameters.Key<Int>("delta")
+    val RoutineId = ActionParameters.Key<Long>("routine_id")
 }
 
 // Cada ruta lleva un data propio para que Android no reutilice el mismo PendingIntent entre rutas distintas
@@ -52,6 +53,16 @@ class ToggleWidgetTaskCallback : ActionCallback {
         try { entry.widgetUpdater().updateAll() } catch (e: Exception) { }
         try { entry.coordinator().rescheduleAll() } catch (e: Exception) { }
         try { entry.coordinator().refreshNotifications() } catch (e: Exception) { }
+    }
+}
+
+// Marca o desmarca desde un widget la rutina de hoy visible como tarea
+class ToggleWidgetRoutineCallback : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val id = parameters[WidgetKeys.RoutineId] ?: return
+        val entry = widgetEntryPoint(context)
+        try { entry.routineTaskService().toggleToday(id) } catch (e: Exception) { }
+        try { entry.widgetUpdater().updateAll() } catch (e: Exception) { }
     }
 }
 

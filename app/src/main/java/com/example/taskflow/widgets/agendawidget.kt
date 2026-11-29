@@ -58,6 +58,7 @@ private sealed interface AgendaRow
 private data class AgendaHeader(val text: String) : AgendaRow
 private data class AgendaEventRow(val text: String, val colorArgb: Int, val route: String) : AgendaRow
 private data class AgendaTaskRow(val id: Long, val title: String, val completed: Boolean) : AgendaRow
+private data class AgendaRoutineRow(val routineId: Long, val name: String, val done: Boolean) : AgendaRow
 private data class AgendaData(val rows: List<AgendaRow>, val today: Long)
 
 private suspend fun loadAgenda(context: Context, days: Int, includeTasks: Boolean): AgendaData {
@@ -76,12 +77,14 @@ private suspend fun loadAgenda(context: Context, days: Int, includeTasks: Boolea
         emptyMap()
     }
 
+    val routinesToday = entry.routineTaskService().itemsBetween(today, today)
     val format = DateTimeFormatter.ofPattern("EEEE d MMM", Locale("es", "ES"))
     val rows = mutableListOf<AgendaRow>()
     for (day in today..last) {
         val dayEvents = byDay[day] ?: emptyList()
         val dayTasks = tasksByDay[day] ?: emptyList()
-        if (dayEvents.isEmpty() && dayTasks.isEmpty()) continue
+        val dayRoutines = if (day == today) routinesToday else emptyList()
+        if (dayEvents.isEmpty() && dayTasks.isEmpty() && dayRoutines.isEmpty()) continue
         rows.add(AgendaHeader(LocalDate.ofEpochDay(day).format(format).replaceFirstChar { it.uppercase() }))
         for (event in dayEvents) {
             val start = event.startMinute
@@ -89,6 +92,7 @@ private suspend fun loadAgenda(context: Context, days: Int, includeTasks: Boolea
             else formatMinute(start)
             rows.add(AgendaEventRow(time + "  " + event.title, event.colorArgb, "event_detail/" + event.eventId + "/" + event.originalDate))
         }
+        for (r in dayRoutines) rows.add(AgendaRoutineRow(r.routineId, r.name, r.done))
         for (task in dayTasks) rows.add(AgendaTaskRow(task.id, task.title, task.isCompleted))
     }
     return AgendaData(rows, today)
@@ -151,6 +155,22 @@ class AgendaWidget : GlanceAppWidget() {
                                         Box(modifier = GlanceModifier.width(4.dp).height(18.dp).background(ColorProvider(Color(row.colorArgb)))) { }
                                         Spacer(modifier = GlanceModifier.width(6.dp))
                                         Text(text = row.text, style = TextStyle(color = GlanceTheme.colors.onBackground, fontSize = 13.sp))
+                                    }
+                                    is AgendaRoutineRow -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CheckBox(
+                                            checked = row.done,
+                                            onCheckedChange = actionRunCallback<ToggleWidgetRoutineCallback>(
+                                                actionParametersOf(WidgetKeys.RoutineId to row.routineId)
+                                            ),
+                                            text = ""
+                                        )
+                                        Text(
+                                            text = row.name,
+                                            style = TextStyle(color = GlanceTheme.colors.onBackground, fontSize = 13.sp),
+                                            modifier = GlanceModifier.clickable(
+                                                actionStartActivity(widgetOpenIntent(context, "routine_detail/" + row.routineId))
+                                            )
+                                        )
                                     }
                                     is AgendaTaskRow -> CheckBox(
                                         checked = row.completed,

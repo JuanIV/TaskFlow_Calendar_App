@@ -14,6 +14,9 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.action.actionParametersOf
+import androidx.glance.action.clickable
+import androidx.glance.layout.Row
+import androidx.glance.layout.Alignment
 import androidx.glance.appwidget.CheckBox
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -42,7 +45,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private data class TodayRow(val id: Long, val label: String, val completed: Boolean)
+private data class TodayRow(val id: Long, val label: String, val completed: Boolean, val routineId: Long? = null)
 private data class TodayData(val header: String, val today: Long, val pending: Int, val rows: List<TodayRow>)
 
 private suspend fun loadTodayData(context: Context, showDone: Boolean, showOverdue: Boolean, maxRows: Int): TodayData {
@@ -56,17 +59,19 @@ private suspend fun loadTodayData(context: Context, showDone: Boolean, showOverd
         (isToday || isOverdue) && (showDone || !task.isCompleted)
     }.sortedWith(compareBy<TaskEntity> { it.isCompleted }.thenByDescending { it.priority }.thenBy { it.sortOrder })
 
-    val rows = visible.take(maxRows).map { task ->
+    val routineRows = entry.routineTaskService().itemsBetween(today, today).filter { showDone || !it.done }
+    val taskRows = visible.take(maxRows).map { task ->
         val subs = entry.taskDao().getSubtasksForTaskSync(task.id)
         val counter = if (subs.isNotEmpty()) " (" + subs.count { it.isCompleted } + "/" + subs.size + ")" else ""
         val d = task.date
         val prefix = if (d != null && d < today) context.getString(R.string.s2_overdue_prefix) else ""
         TodayRow(task.id, prefix + task.title + counter, task.isCompleted)
     }
+    val rows = routineRows.map { TodayRow(0L, it.name, it.done, it.routineId) } + taskRows
 
     val header = LocalDate.ofEpochDay(today).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale("es", "ES")))
         .replaceFirstChar { it.uppercase() }
-    return TodayData(header, today, visible.count { !it.isCompleted }, rows)
+    return TodayData(header, today, visible.count { !it.isCompleted } + routineRows.count { !it.done }, rows)
 }
 
 class TodayTasksWidget : GlanceAppWidget() {
@@ -114,7 +119,29 @@ class TodayTasksWidget : GlanceAppWidget() {
                     } else {
                         LazyColumn(modifier = GlanceModifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                             items(data.rows) { row ->
-                                CheckBox(
+                                val routineId = row.routineId
+                                if (routineId != null) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CheckBox(
+                                            checked = row.completed,
+                                            onCheckedChange = actionRunCallback<ToggleWidgetRoutineCallback>(
+                                                actionParametersOf(WidgetKeys.RoutineId to routineId)
+                                            ),
+                                            text = ""
+                                        )
+                                        Text(
+                                            text = row.label,
+                                            style = TextStyle(
+                                                color = GlanceTheme.colors.onBackground,
+                                                fontSize = 13.sp,
+                                                textDecoration = if (row.completed) TextDecoration.LineThrough else TextDecoration.None
+                                            ),
+                                            modifier = GlanceModifier.clickable(
+                                                actionStartActivity(widgetOpenIntent(context, "routine_detail/" + routineId))
+                                            )
+                                        )
+                                    }
+                                } else CheckBox(
                                     checked = row.completed,
                                     onCheckedChange = actionRunCallback<ToggleWidgetTaskCallback>(actionParametersOf(WidgetKeys.TaskId to row.id)),
                                     text = row.label,

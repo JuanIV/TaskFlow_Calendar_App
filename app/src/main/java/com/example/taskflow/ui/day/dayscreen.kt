@@ -43,6 +43,7 @@ fun DayScreen(
     epochDay: Long,
     onBack: () -> Unit,
     onEventClick: (Long, Long) -> Unit,
+    onRoutineClick: (Long) -> Unit = {},
     calendarViewModel: CalendarViewModel = hiltViewModel(),
     tasksViewModel: TasksViewModel = hiltViewModel()
 ) {
@@ -52,6 +53,9 @@ fun DayScreen(
     val events = remember(occurrences) { sortOccurrences(occurrences) }
     val allTasks by tasksViewModel.allActiveTasks.collectAsState()
     val dayTasks = allTasks.filter { it.parentTaskId == null && it.date == epochDay }
+    val routineItems by tasksViewModel.routineItems.collectAsState()
+    val dayRoutines = routineItems.filter { it.day == epochDay }
+    val todayForRoutines by tasksViewModel.todayEpoch.collectAsState()
     val estimatedTotal = dayTasks.filter { !it.isCompleted }.sumOf { it.estimatedMinutes ?: 0 }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -125,7 +129,24 @@ fun DayScreen(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
             }
-            if (dayTasks.isEmpty()) {
+            items(dayRoutines, key = { "r${it.routineId}_${it.day}" }) { item ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { onRoutineClick(item.routineId) },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = item.done,
+                        onCheckedChange = { tasksViewModel.toggleRoutineTask(item) },
+                        enabled = item.day == todayForRoutines
+                    )
+                    Text(
+                        item.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        textDecoration = if (item.done) TextDecoration.LineThrough else TextDecoration.None
+                    )
+                }
+            }
+            if (dayTasks.isEmpty() && dayRoutines.isEmpty()) {
                 item {
                     Text(stringResource(R.string.s2_no_tasks_day), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
                 }

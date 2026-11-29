@@ -44,7 +44,8 @@ fun CalendarScreen(
     onNavigateToDetail: (Long, Long) -> Unit,
     onOpenDay: (Long) -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    onOpenSearch: () -> Unit = {}
+    onOpenSearch: () -> Unit = {},
+    onOpenRoutine: (Long) -> Unit = {}
 ) {
     val currentView by calendarViewModel.calendarView.collectAsState()
     val todayEpoch by calendarViewModel.todayEpoch.collectAsState()
@@ -68,7 +69,8 @@ fun CalendarScreen(
             onNavigateToDetail = { id, date -> if (id < 0) onOpenDay(date) else onNavigateToDetail(id, date) },
             onOpenDay = onOpenDay,
             onOpenSettings = onOpenSettings,
-            onOpenSearch = onOpenSearch
+            onOpenSearch = onOpenSearch,
+            onOpenRoutine = onOpenRoutine
         )
     }
 }
@@ -87,12 +89,14 @@ private fun CalendarContent(
     onNavigateToDetail: (Long, Long) -> Unit,
     onOpenDay: (Long) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenSearch: () -> Unit
+    onOpenSearch: () -> Unit,
+    onOpenRoutine: (Long) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val streakViewModel: StreakBadgeViewModel = hiltViewModel()
     val globalStreak by streakViewModel.streak.collectAsState()
+    val routineItems by tasksViewModel.routineItems.collectAsState()
     val todayEpoch = today.toEpochDay()
     val pagerState = rememberPagerState(initialPage = pageForDate(view, today, anchor, firstDay), pageCount = { PAGER_COUNT })
     val hourHeight = 52.dp
@@ -110,11 +114,15 @@ private fun CalendarContent(
     val deletedMsg = stringResource(R.string.s2_task_deleted)
     val undoLabel = stringResource(R.string.s2_undo)
 
-    val pendingByDate = remember(allTasks) {
-        allTasks
-            .filter { it.parentTaskId == null && it.date != null && !it.isCompleted }
-            .groupingBy { it.date ?: 0L }
-            .eachCount()
+    val pendingByDate = remember(allTasks, routineItems) {
+        val counts = HashMap<Long, Int>(
+            allTasks
+                .filter { it.parentTaskId == null && it.date != null && !it.isCompleted }
+                .groupingBy { it.date ?: 0L }
+                .eachCount()
+        )
+        routineItems.filter { !it.done }.forEach { counts[it.day] = (counts[it.day] ?: 0) + 1 }
+        counts
     }
 
     LaunchedEffect(pagerState, view) {
@@ -236,11 +244,14 @@ private fun CalendarContent(
                             hourHeight = hourHeight,
                             scrollState = gridScroll,
                             tasks = allTasks.filter { it.parentTaskId == null && it.date == date.toEpochDay() },
+                            routines = routineItems.filter { it.day == date.toEpochDay() },
                             occurrencesFor = calendarViewModel::occurrencesFor,
                             onEventClick = onNavigateToDetail,
                             onSlotClick = onSlotClick,
                             onToggleTask = { tasksViewModel.toggleTaskCompletion(it) },
-                            onTaskClick = { editingTask = it }
+                            onTaskClick = { editingTask = it },
+                            onToggleRoutine = { tasksViewModel.toggleRoutineTask(it) },
+                            onRoutineClick = onOpenRoutine
                         )
                     }
                     else -> AgendaView(
@@ -249,7 +260,10 @@ private fun CalendarContent(
                         occurrencesFor = calendarViewModel::occurrencesFor,
                         onEventClick = onNavigateToDetail,
                         onDayClick = { onOpenDay(it.toEpochDay()) },
-                        onToggleTask = { tasksViewModel.toggleTaskCompletion(it) }
+                        onToggleTask = { tasksViewModel.toggleTaskCompletion(it) },
+                        routines = routineItems,
+                        onToggleRoutine = { tasksViewModel.toggleRoutineTask(it) },
+                        onRoutineClick = onOpenRoutine
                     )
                 }
             }
