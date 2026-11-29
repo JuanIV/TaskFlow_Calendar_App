@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pt_overdue_title">Pendientes de días anteriores (%1$d)</string>
+    <string name="pt_overdue_to_today">A hoy</string>
+    <string name="pt_overdue_done">Hecha</string>
+    <string name="pt_overdue_all_today">Todo a hoy</string>
+    <string name="pt_overdue_all_done">Marcar todo hecho</string>
+    <string name="pt_overdue_replan">Replanificar</string>
+    <string name="pt_overdue_confirm">Replanificar</string>
+    <string name="pt_overdue_replan_simple_msg">Se descartarán las tareas atrasadas y el trabajo pendiente se volverá a repartir desde hoy.</string>
+    <string name="pt_overdue_replan_adv_msg">Las tareas atrasadas pasarán a los próximos días y todas las tareas planificadas de hoy en adelante se desplazarán ese mismo número de días.</string>
+</resources>

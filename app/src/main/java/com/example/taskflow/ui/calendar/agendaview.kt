@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.example.taskflow.R
 import com.example.taskflow.data.entities.TaskEntity
 import com.example.taskflow.domain.EventOccurrence
+import com.example.taskflow.domain.RoutineTaskItem
 import com.example.taskflow.domain.formatMinute
 import com.example.taskflow.domain.isVisibleIn
 import kotlinx.coroutines.flow.Flow
@@ -40,7 +41,10 @@ fun AgendaView(
     occurrencesFor: (Long, Long) -> Flow<List<EventOccurrence>>,
     onEventClick: (Long, Long) -> Unit,
     onDayClick: (LocalDate) -> Unit,
-    onToggleTask: (TaskEntity) -> Unit
+    onToggleTask: (TaskEntity) -> Unit,
+    routines: List<RoutineTaskItem> = emptyList(),
+    onToggleRoutine: (RoutineTaskItem) -> Unit = {},
+    onRoutineClick: (Long) -> Unit = {}
 ) {
     var days by remember { mutableStateOf(30) }
     val flow = remember(todayEpoch, days) { occurrencesFor(todayEpoch, todayEpoch + days) }
@@ -49,7 +53,8 @@ fun AgendaView(
     val topLevel = tasks.filter { it.parentTaskId == null }
     val overdue = topLevel.filter { val d = it.date; d != null && d < todayEpoch && !it.isCompleted }
     val tasksByDay = topLevel.filter { val d = it.date; d != null && d >= todayEpoch && d <= todayEpoch + days }.groupBy { it.date ?: 0L }
-    val dayKeys = (eventsByDay.keys + tasksByDay.keys).filter { it >= todayEpoch }.sorted()
+    val routinesByDay = routines.groupBy { it.day }
+    val dayKeys = (eventsByDay.keys + tasksByDay.keys + routinesByDay.keys).filter { it >= todayEpoch }.sorted()
     val listState = rememberLazyListState()
     val dateFormat = remember { DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", Locale("es", "ES")) }
 
@@ -125,10 +130,33 @@ fun AgendaView(
                 }
                 HorizontalDivider(modifier = Modifier.padding(start = 44.dp), thickness = 0.5.dp)
             }
+            items(routinesByDay[epoch] ?: emptyList(), key = { "r${epoch}_${it.routineId}" }) { item ->
+                AgendaRoutineRow(item, item.day == todayEpoch, onToggleRoutine, onRoutineClick)
+            }
             items(tasksByDay[epoch] ?: emptyList(), key = { "t${epoch}_${it.id}" }) { task ->
                 AgendaTaskRow(task, onToggleTask)
             }
         }
+    }
+}
+
+@Composable
+private fun AgendaRoutineRow(
+    item: RoutineTaskItem,
+    isToday: Boolean,
+    onToggle: (RoutineTaskItem) -> Unit,
+    onClick: (Long) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { onClick(item.routineId) }.padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = item.done, onCheckedChange = { onToggle(item) }, enabled = isToday)
+        Text(
+            item.name,
+            style = MaterialTheme.typography.bodyLarge,
+            textDecoration = if (item.done) TextDecoration.LineThrough else TextDecoration.None
+        )
     }
 }
 

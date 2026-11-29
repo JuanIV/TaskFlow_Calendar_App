@@ -77,7 +77,7 @@ private suspend fun loadWeek(context: Context, weekOffset: Int, selectedPref: Lo
     val weekStart = weekStartOf(LocalDate.ofEpochDay(todayEpoch).plusWeeks(weekOffset.toLong()), first)
     val from = weekStart.toEpochDay()
     val to = from + 6
-    val itemsByDay = loadDayItems(context, from, to, true, true, null)
+    val itemsByDay = loadDayItems(context, from, to, true, true, null, true)
     val selected = when {
         selectedPref in from..to -> selectedPref
         todayEpoch in from..to -> todayEpoch
@@ -140,7 +140,30 @@ private fun RowScope.WeekDayButton(day: WeekDayInfo) {
 
 @Composable
 private fun WeekItemRow(context: Context, item: DayItem) {
-    if (item.isTask) {
+    if (item.routineId != 0L) {
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            CheckBox(
+                checked = item.completed,
+                onCheckedChange = if (item.routineToday) {
+                    actionRunCallback<ToggleWidgetRoutineCallback>(actionParametersOf(WidgetKeys.RoutineId to item.routineId))
+                } else {
+                    null
+                },
+                text = ""
+            )
+            Text(
+                text = item.text,
+                maxLines = 1,
+                style = TextStyle(
+                    color = GlanceTheme.colors.onBackground,
+                    fontSize = 13.sp,
+                    textDecoration = if (item.completed) TextDecoration.LineThrough else TextDecoration.None
+                ),
+                modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity(widgetOpenIntent(context, item.route)))
+            )
+            Text(text = item.timeText, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp))
+        }
+    } else if (item.isTask) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             CheckBox(
                 checked = item.completed,

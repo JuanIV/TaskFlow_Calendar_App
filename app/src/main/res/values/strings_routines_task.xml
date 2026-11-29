@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rt_show_as_task">Visible como tarea</string>
+    <string name="rt_show_as_task_help">La rutina aparece como una tarea en Tareas, en los días en que se activa, durante las próximas 4 semanas.</string>
+    <string name="rt_task_prefix">Rutina: %1$s</string>
+</resources>

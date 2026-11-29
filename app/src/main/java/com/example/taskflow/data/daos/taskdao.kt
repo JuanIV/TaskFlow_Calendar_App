@@ -54,7 +54,7 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE deletedAt IS NULL AND parentTaskId IS NULL AND isCompleted = 0")
     suspend fun getPendingTopLevelSync(): List<TaskEntity>
 
-    @Query("UPDATE tasks SET originalDate = COALESCE(originalDate, date), date = :today WHERE deletedAt IS NULL AND parentTaskId IS NULL AND isCompleted = 0 AND date IS NOT NULL AND date < :today")
+    @Query("UPDATE tasks SET originalDate = COALESCE(originalDate, date), date = :today WHERE deletedAt IS NULL AND parentTaskId IS NULL AND isCompleted = 0 AND date IS NOT NULL AND date < :today AND projectKey IS NULL")
     suspend fun moveOverdueToDate(today: Long)
 
     @Query("SELECT * FROM tasks WHERE deletedAt IS NOT NULL AND parentTaskId IS NULL ORDER BY deletedAt DESC")
@@ -71,4 +71,19 @@ interface TaskDao {
 
     @Query("DELETE FROM tasks WHERE id = :taskId OR parentTaskId = :taskId")
     suspend fun permanentlyDeleteTask(taskId: Long)
+
+    @Query("SELECT * FROM tasks WHERE projectId = :projectId AND projectKey IS NOT NULL")
+    suspend fun getProjectTasksSync(projectId: Long): List<TaskEntity>
+
+    @Query("SELECT * FROM tasks WHERE projectKey IS NOT NULL")
+    suspend fun getAllProjectTasksSync(): List<TaskEntity>
+
+    @Query("DELETE FROM tasks WHERE id IN (:ids)")
+    suspend fun deleteTasksByIds(ids: List<Long>)
+
+    @Query("DELETE FROM tasks WHERE projectId = :projectId")
+    suspend fun deleteProjectTasks(projectId: Long)
+
+    @Query("SELECT * FROM tasks WHERE projectId = :projectId AND projectKey IS NOT NULL")
+    fun observeProjectTasks(projectId: Long): Flow<List<TaskEntity>>
 }

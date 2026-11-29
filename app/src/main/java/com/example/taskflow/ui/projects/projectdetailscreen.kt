@@ -1,8 +1,17 @@
 package com.example.taskflow.ui.projects
 
 import android.widget.Toast
+import android.content.pm.ActivityInfo
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.example.taskflow.ui.navigation.ImmersiveState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import java.time.DayOfWeek
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,7 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
@@ -66,11 +75,10 @@ private fun filterLabelRes(filter: ListFilter): Int = when (filter) {
     ListFilter.LATE -> R.string.p1c_filter_late
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProjectDetailScreen(
     onBack: () -> Unit,
-    onOpenGantt: (Long) -> Unit = {},
     viewModel: ProjectDetailViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -82,6 +90,15 @@ fun ProjectDetailScreen(
     val pullCandidate by viewModel.pullCandidate.collectAsState()
     val dependencies by viewModel.dependencies.collectAsState()
     val deviation by viewModel.deviation.collectAsState()
+    val overdue by viewModel.overdue.collectAsState()
+    val gridRows by viewModel.gridRows.collectAsState()
+    val gridDays by viewModel.gridDays.collectAsState()
+    val weekView by viewModel.weekView.collectAsState()
+    val editMode by viewModel.editMode.collectAsState()
+    val advanced = viewModel.isAdvanced()
+    val firstDayOfWeek = DayOfWeek.of(
+        viewModel.firstDayOfWeekValue.collectAsState().value.coerceIn(1, 7)
+    )
 
     var filterName by rememberSaveable { mutableStateOf(ListFilter.ALL.name) }
     var collapsed by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -97,6 +114,31 @@ fun ProjectDetailScreen(
     var movingNodeId by remember { mutableStateOf<Long?>(null) }
     var depNodeId by remember { mutableStateOf<Long?>(null) }
     var exportRequested by remember { mutableStateOf(false) }
+    var shareGridRequested by remember { mutableStateOf(false) }
+    var treeMode by rememberSaveable { mutableStateOf(false) }
+    var addChildConfirm by remember { mutableStateOf<Long?>(null) }
+    var showReplan by remember { mutableStateOf(false) }
+    var fullscreen by rememberSaveable { mutableStateOf(false) }
+    val fullscreenActive = fullscreen && advanced
+    DisposableEffect(fullscreenActive) {
+        val activity = context as? android.app.Activity
+        val window = activity?.window
+        val controller = if (window != null) WindowCompat.getInsetsController(window, window.decorView) else null
+        if (fullscreenActive) {
+            ImmersiveState.active.value = true
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(WindowInsetsCompat.Type.systemBars())
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        onDispose {
+            if (fullscreenActive) {
+                controller?.show(WindowInsetsCompat.Type.systemBars())
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                ImmersiveState.active.value = false
+            }
+        }
+    }
+    BackHandler(enabled = fullscreenActive) { fullscreen = false }
     val scope = rememberCoroutineScope()
     val csvLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
@@ -144,7 +186,7 @@ fun ProjectDetailScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (!fullscreenActive) TopAppBar(
                 title = { Text(currentProject.name) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -152,9 +194,6 @@ fun ProjectDetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { onOpenGantt(viewModel.projectId) }) {
-                        Icon(Icons.Default.Timeline, contentDescription = stringResource(R.string.p2b_open_gantt))
-                    }
                     IconButton(onClick = { showEditProject = true }) {
                         Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.s2_edit))
                     }
@@ -199,13 +238,13 @@ fun ProjectDetailScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { newNodeParent = null; showNewNode = true }) {
+            if (!fullscreenActive) FloatingActionButton(onClick = { newNodeParent = null; showNewNode = true }) {
                 Icon(Icons.Default.Add, contentDescription = stringResource(R.string.p1c_add_root))
             }
         }
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            Card(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            if (!fullscreenActive) Card(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     LinearProgressIndicator(
                         progress = { currentPlan.progressPercent / 100f },
@@ -226,6 +265,20 @@ fun ProjectDetailScreen(
                         }
                     )
                     Text(stringResource(R.string.p1c_remaining, formatHours(currentPlan.remainingMinutes)))
+                    if (overdue.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.pt_overdue_title, overdue.size),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Row {
+                            TextButton(onClick = { viewModel.overdueToToday(overdue) }) {
+                                Text(stringResource(R.string.pt_overdue_all_today))
+                            }
+                            TextButton(onClick = { showReplan = true }) {
+                                Text(stringResource(R.string.pt_overdue_replan))
+                            }
+                        }
+                    }
                     val dev = deviation
                     if (dev != null && dev.sampleCount > 0) {
                         Text(
@@ -251,46 +304,157 @@ fun ProjectDetailScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ListFilter.values().forEach { f ->
+            if (advanced) {
+                val days = gridDays
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     FilterChip(
-                        selected = activeFilter == f,
-                        onClick = { filterName = f.name },
-                        label = { Text(stringResource(filterLabelRes(f))) }
+                        selected = weekView,
+                        onClick = { viewModel.toggleWeekView() },
+                        enabled = !editMode,
+                        label = {
+                            Text(stringResource(if (weekView) R.string.p4_grid_switch_day else R.string.p4_grid_switch_week))
+                        }
                     )
-                }
-            }
-
-            if (rows.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.p1c_empty_tree), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                    items(rows, key = { it.nodeId }) { row ->
-                        ListRowView(
-                            row = row,
-                            onToggleExpand = {
-                                collapsed = if (collapsed.contains(row.nodeId)) collapsed - row.nodeId else collapsed + row.nodeId
-                            },
-                            onToggleCompleted = {
-                                viewModel.setNodeCompleted(row.nodeId, !row.completed, null) { result ->
-                                    showOpResult(context, result)
-                                }
-                            },
-                            onAddChild = { newNodeParent = row.nodeId; showNewNode = true },
-                            onEdit = { editingNode = nodes.firstOrNull { it.id == row.nodeId } },
-                            onMove = { movingNodeId = row.nodeId },
-                            onDependencies = { depNodeId = row.nodeId },
-                            onDelete = { deletingNodeId = row.nodeId },
-                            onUp = { viewModel.moveSibling(row.nodeId, -1) { result -> showOpResult(context, result) } },
-                            onDown = { viewModel.moveSibling(row.nodeId, 1) { result -> showOpResult(context, result) } }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    FilterChip(
+                        selected = treeMode && !editMode,
+                        onClick = { treeMode = !treeMode },
+                        enabled = !editMode,
+                        label = { Text(stringResource(R.string.pt_tree_mode)) }
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    IconButton(onClick = { fullscreen = !fullscreen }) {
+                        Icon(
+                            if (fullscreenActive) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                            contentDescription = stringResource(if (fullscreenActive) R.string.pt_fullscreen_exit else R.string.pt_fullscreen)
                         )
                     }
-                    item { Spacer(modifier = Modifier.height(88.dp)) }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    if (!editMode) {
+                        IconButton(onClick = { viewModel.enterGridEditMode() }) {
+                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.p6_edit))
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        IconButton(onClick = { shareGridRequested = true }) {
+                            Icon(Icons.Default.Share, contentDescription = stringResource(R.string.p7_share_grid))
+                        }
+                    } else {
+                        TextButton(onClick = { viewModel.cancelGridEdit() }) {
+                            Text(stringResource(R.string.p6_cancel))
+                        }
+                        TextButton(onClick = {
+                            viewModel.saveGridEdit { result -> showOpResult(context, result) }
+                        }) {
+                            Text(stringResource(R.string.p6_save))
+                        }
+                    }
+                }
+                if (editMode) {
+                    Text(
+                        stringResource(R.string.p6_edit_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
+                if (days != null) {
+                    ProjectGridView(
+                        rows = gridRows,
+                        days = days,
+                        weekView = weekView,
+                        today = today,
+                        firstDay = firstDayOfWeek,
+                        onToggleCollapse = { viewModel.toggleCollapsedGrid(it) },
+                        weekOrigin = currentProject.startDate,
+                        deadline = currentProject.deadlineDate,
+                        onExtendForward = { viewModel.extendGridForward() },
+                        onExtendBackward = { viewModel.extendGridBackward() },
+                        editMode = editMode,
+                        onCellTap = { nodeId, day -> viewModel.toggleGridCell(nodeId, day) },
+                        treeMode = treeMode && !editMode,
+                        onToggleCompleted = { nodeId, done ->
+                            viewModel.setNodeCompleted(nodeId, done, null) { result -> showOpResult(context, result) }
+                        },
+                        onEditNode = { nodeId -> editingNode = nodes.firstOrNull { it.id == nodeId } },
+                        onAddChild = { nodeId ->
+                            val hasCells = gridRows.firstOrNull { it.nodeId == nodeId }?.cells?.any { it.planned } == true
+                            if (hasCells) {
+                                addChildConfirm = nodeId
+                            } else {
+                                newNodeParent = nodeId
+                                showNewNode = true
+                            }
+                        },
+                        onMoveNode = { nodeId -> movingNodeId = nodeId },
+                        onDeleteNode = { nodeId -> deletingNodeId = nodeId },
+                        onSiblingMove = { nodeId, delta ->
+                            viewModel.moveSibling(nodeId, delta) { result -> showOpResult(context, result) }
+                        }
+                    )
+                }
+                if (shareGridRequested) {
+                    shareGridRequested = false
+                    val d = gridDays
+                    if (d != null) {
+                        val file = renderGridPng(
+                            context,
+                            currentProject.name.replace(' ', '_') + "_grid.png",
+                            gridRows,
+                            d,
+                            weekView,
+                            firstDayOfWeek
+                        )
+                        shareGridPng(context, file)
+                    }
+                }
+            } else {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ListFilter.values().forEach { f ->
+                        FilterChip(
+                            selected = activeFilter == f,
+                            onClick = { filterName = f.name },
+                            label = { Text(stringResource(filterLabelRes(f))) }
+                        )
+                    }
+                }
+
+                if (rows.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.p1c_empty_tree), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                        items(rows, key = { it.nodeId }) { row ->
+                            ListRowView(
+                                row = row,
+                                onToggleExpand = {
+                                    collapsed = if (collapsed.contains(row.nodeId)) collapsed - row.nodeId else collapsed + row.nodeId
+                                },
+                                onToggleCompleted = {
+                                    viewModel.setNodeCompleted(row.nodeId, !row.completed, null) { result ->
+                                        showOpResult(context, result)
+                                    }
+                                },
+                                onAddChild = { newNodeParent = row.nodeId; showNewNode = true },
+                                onEdit = { editingNode = nodes.firstOrNull { it.id == row.nodeId } },
+                                onMove = { movingNodeId = row.nodeId },
+                                onDependencies = { depNodeId = row.nodeId },
+                                onDelete = { deletingNodeId = row.nodeId },
+                                onUp = { viewModel.moveSibling(row.nodeId, -1) { result -> showOpResult(context, result) } },
+                                onDown = { viewModel.moveSibling(row.nodeId, 1) { result -> showOpResult(context, result) } }
+                            )
+                        }
+                        item { Spacer(modifier = Modifier.height(88.dp)) }
+                    }
                 }
             }
         }
@@ -348,6 +512,8 @@ fun ProjectDetailScreen(
         NodeFormDialog(
             existing = null,
             isGroup = false,
+            showDuration = !advanced,
+            showColor = !advanced || newNodeParent == null,
             onDismiss = { showNewNode = false },
             onSave = { draft ->
                 viewModel.addNode(newNodeParent, draft) { result ->
@@ -362,12 +528,49 @@ fun ProjectDetailScreen(
         NodeFormDialog(
             existing = editing,
             isGroup = hasChildren(nodes, editing.id),
+            showDuration = !advanced,
+            showColor = !advanced || editing.parentId == null,
             onDismiss = { editingNode = null },
             onSave = { draft ->
                 viewModel.updateNode(editing.id, draft) { result ->
                     if (result == OpResult.OK) editingNode = null else showOpResult(context, result)
                 }
             }
+        )
+    }
+
+    val confirmChild = addChildConfirm
+    if (confirmChild != null) {
+        AlertDialog(
+            onDismissRequest = { addChildConfirm = null },
+            title = { Text(stringResource(R.string.pt_child_cells_title)) },
+            text = { Text(stringResource(R.string.pt_child_cells_msg)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    addChildConfirm = null
+                    newNodeParent = confirmChild
+                    showNewNode = true
+                }) { Text(stringResource(R.string.pt_child_cells_ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { addChildConfirm = null }) { Text(stringResource(R.string.p1c_cancel)) }
+            }
+        )
+    }
+
+    if (showReplan) {
+        AlertDialog(
+            onDismissRequest = { showReplan = false },
+            title = { Text(stringResource(R.string.pt_overdue_replan)) },
+            text = {
+                Text(stringResource(if (advanced) R.string.pt_overdue_replan_adv_msg else R.string.pt_overdue_replan_simple_msg))
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.replanOverdue(); showReplan = false }) {
+                    Text(stringResource(R.string.pt_overdue_confirm))
+                }
+            },
+            dismissButton = { TextButton(onClick = { showReplan = false }) { Text(stringResource(R.string.p1c_cancel)) } }
         )
     }
 

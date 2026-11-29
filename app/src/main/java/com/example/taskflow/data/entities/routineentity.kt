@@ -25,5 +25,7 @@ data class RoutineEntity(
     val isTemplate: Boolean = false,
     val icon: String? = null,
     // true = las tareas se completan en orden (paquete 5)
-    val sequentialMode: Boolean = false
+    val sequentialMode: Boolean = false,
+    // true = la rutina aparece como tarea en la pantalla Tareas (4 semanas)
+    val showAsTask: Boolean = false
 )

@@ -38,7 +38,6 @@ import com.example.taskflow.ui.stats.StatsDetailScreen
 import com.example.taskflow.ui.stats.StatsScreen
 import com.example.taskflow.ui.tasks.TasksScreen
 import com.example.taskflow.ui.projects.ProjectDetailScreen
-import com.example.taskflow.ui.projects.ProjectGanttScreen
 import com.example.taskflow.ui.projects.ProjectsScreen
 
 sealed class Screen(val route: String, val titleRes: Int, val icon: @Composable () -> Unit) {
@@ -56,6 +55,7 @@ fun AppNavigation(
 ) {
     val navController = rememberNavController()
     val screens = listOf(Screen.Calendar, Screen.Tasks, Screen.Projects, Screen.Routines, Screen.Statistics)
+    val immersive by ImmersiveState.active.collectAsState()
 
     LaunchedEffect(pendingRoute) {
         if (pendingRoute != null) {
@@ -66,7 +66,7 @@ fun AppNavigation(
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            if (!immersive) NavigationBar {
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentDestination = navBackStackEntry?.destination
 
@@ -101,7 +101,8 @@ fun AppNavigation(
                     },
                     onOpenDay = { epochDay -> navController.navigate("day/$epochDay") },
                     onOpenSettings = { navController.navigate("settings") },
-                    onOpenSearch = { navController.navigate("search") }
+                    onOpenSearch = { navController.navigate("search") },
+                    onOpenRoutine = { id -> navController.navigate("routine_detail/$id") }
                 )
             }
             composable(
@@ -111,7 +112,8 @@ fun AppNavigation(
                 DayScreen(
                     epochDay = backStackEntry.arguments?.getLong("epochDay") ?: 0L,
                     onBack = { navController.popBackStack() },
-                    onEventClick = { eventId, originalDate -> navController.navigate("event_detail/$eventId/$originalDate") }
+                    onEventClick = { eventId, originalDate -> navController.navigate("event_detail/$eventId/$originalDate") },
+                    onRoutineClick = { id -> navController.navigate("routine_detail/$id") }
                 )
             }
             composable("settings") {
@@ -180,7 +182,8 @@ fun AppNavigation(
                 TasksScreen(
                     onOpenSearch = { navController.navigate("search") },
                     onOpenFocus = { taskId -> navController.navigate("focus?taskId=" + taskId) },
-                    onOpenPlanner = { navController.navigate("planner") }
+                    onOpenPlanner = { navController.navigate("planner") },
+                    onOpenRoutine = { id -> navController.navigate("routine_detail/$id") }
                 )
             }
             composable(Screen.Projects.route) {
@@ -192,16 +195,7 @@ fun AppNavigation(
                 route = "project_detail/{projectId}",
                 arguments = listOf(navArgument("projectId") { type = NavType.LongType })
             ) {
-                ProjectDetailScreen(
-                    onBack = { navController.popBackStack() },
-                    onOpenGantt = { projectId -> navController.navigate("project_gantt/$projectId") }
-                )
-            }
-            composable(
-                route = "project_gantt/{projectId}",
-                arguments = listOf(navArgument("projectId") { type = NavType.LongType })
-            ) {
-                ProjectGanttScreen(onBack = { navController.popBackStack() })
+                ProjectDetailScreen(onBack = { navController.popBackStack() })
             }
             composable(Screen.Routines.route) {
                 RoutinesScreen(

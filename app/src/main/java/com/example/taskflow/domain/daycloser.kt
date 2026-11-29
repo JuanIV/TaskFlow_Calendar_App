@@ -78,9 +78,6 @@ class DayCloser @Inject constructor(
         val firstDay = maxOf(lastClosed + 1, targetEpochDay - 400)
         for (day in firstDay..targetEpochDay) {
             database.withTransaction {
-                // Nota: el snapshot retroactivo para dias pasados es una aproximacion;
-                // la fuente fiable es la escritura directa en completeTodayPart y recordFocusMinutes.
-                projectRepository.snapshotPlanForDay(day)
                 closeDay(day, routines)
             }
         }
@@ -88,6 +85,17 @@ class DayCloser @Inject constructor(
 
         if (settingsRepo.overdueModeFlow.first() == "MOVE_TO_TODAY") {
             taskDao.moveOverdueToDate(targetEpochDay + 1)
+        }
+    }
+
+    // Recalcula el registro de un dia ya cerrado (por ejemplo al marcar como hecha una tarea atrasada).
+    // Solo dias cerrados y de hace 14 dias o menos.
+    suspend fun recomputeDay(day: Long, today: Long) {
+        val lastClosed = settingsRepo.getLastClosedDaySync()
+        if (day > lastClosed || day < today - 14) return
+        val routines = routineDao.getAllRoutinesSync()
+        database.withTransaction {
+            closeDay(day, routines)
         }
     }
 
@@ -105,11 +113,10 @@ class DayCloser @Inject constructor(
         }
 
         val topTasks = taskDao.getTasksForDateSync(day).filter { it.parentTaskId == null }
-        val projectTotals = projectRepository.totalsForClosedDay(day)
         val global = evaluateGlobalDay(
             results,
-            topTasks.size + projectTotals.planned,
-            topTasks.count { it.isCompleted } + projectTotals.done
+            topTasks.size,
+            topTasks.count { it.isCompleted }
         )
         recordDao.insertDayRecord(DayRecordEntity(day, global.status, global.required, global.done))
     }

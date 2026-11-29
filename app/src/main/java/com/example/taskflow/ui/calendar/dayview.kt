@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.taskflow.data.entities.TaskEntity
 import com.example.taskflow.domain.EventOccurrence
+import com.example.taskflow.domain.RoutineTaskItem
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 
@@ -32,7 +33,10 @@ fun DayPage(
     onEventClick: (Long, Long) -> Unit,
     onSlotClick: (LocalDate, Int) -> Unit,
     onToggleTask: (TaskEntity) -> Unit,
-    onTaskClick: (TaskEntity) -> Unit
+    onTaskClick: (TaskEntity) -> Unit,
+    routines: List<RoutineTaskItem> = emptyList(),
+    onToggleRoutine: (RoutineTaskItem) -> Unit = {},
+    onRoutineClick: (Long) -> Unit = {}
 ) {
     val epoch = date.toEpochDay()
     val flow = remember(epoch) { occurrencesFor(epoch, epoch) }
@@ -48,13 +52,26 @@ fun DayPage(
                 }
             }
         }
-        if (tasks.isNotEmpty()) {
+        if (tasks.isNotEmpty() || routines.isNotEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 140.dp)
                     .verticalScroll(rememberScrollState())
             ) {
+                routines.forEach { item ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { onRoutineClick(item.routineId) }.padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = item.done, onCheckedChange = { onToggleRoutine(item) }, enabled = item.day == todayEpoch)
+                        Text(
+                            item.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textDecoration = if (item.done) TextDecoration.LineThrough else TextDecoration.None
+                        )
+                    }
+                }
                 tasks.forEach { task ->
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable { onTaskClick(task) }.padding(horizontal = 8.dp),
